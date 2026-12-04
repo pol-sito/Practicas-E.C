@@ -746,20 +746,73 @@ addPairs endp
 ; mAux:			Matriu de 4x4 shorts auxiliar
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 rotateMatrix proc
-	push ebp
-	mov  ebp, esp
-	;Inici codi d'alumne de la rutina
+    push ebp
+    mov ebp, esp
+
+    push esi
+    push edi
+
+    ;Inici codi d'alumne de la rutina
+
+    ; Comencem per la fila 0
+    mov eax, 0
+    mov [row], eax
 
 
+bucle_files_rotate:
+
+    ; Cada fila comenca per la columna 0
+    mov eax, 0
+    mov [col], eax
+
+bucle_columnes_rotate:
+
+    ; Calculem la posicio de m[row][col]
+    call calcIndex
+    mov esi, [pos]
 
 
+    ; Guardem a DX el valor de m[row][col]
+    mov dx, [m + esi]
 
+    ; Index_mAux = (col*4 + 3-row)*2
+    mov eax, [col]
+    imul eax, 4
+    add eax, 3
+    sub eax, [row]
+    imul eax, 2
 
+    mov edi, eax
 
- 	;Fi codi d'alumne de la rutina
-	mov esp, ebp
-	pop ebp
-	ret
+    ; Guardem el valor a la posicio rotada
+    mov [mAux + edi], dx
+
+    ; Seguent columna
+    mov eax, [col]
+    inc eax
+    mov [col], eax
+
+    cmp eax, 4
+    jne bucle_columnes_rotate
+
+    ; Seguent fila
+    mov eax, [row]
+    inc eax
+    mov [row], eax
+
+    cmp eax, 4
+    jne bucle_files_rotate
+
+    ; Copiem la matriu rotada de mAux a m
+    call copyMatrix
+
+    pop edi
+    pop esi
+
+    ;Fi codi d'alumne de la rutina
+    mov esp, ebp
+    pop ebp
+    ret
 
 rotateMatrix endp
 
@@ -871,14 +924,74 @@ insertTile endp
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 onePlay proc
+
 	push ebp
 	mov  ebp, esp
 	;Inici codi d'alumne de la rutina
+    call showMatrix
+    esperar_tecla:
+        call getch
+        mov al, [tecla]
+        cmp al, 'q'
+        je funcio_q
+        cmp al, 'i'
+        je funcio_i
+        cmp al, 'j'
+        je funcio_j
 
+        cmp al, 'k'
+        je funcio_k
+        cmp al, 'l'
+        je funcio_l
+    jmp esperar_tecla
+    funcio_q:
+        mov [state], '0'
+        jmp fi_onePlay
+    funcio_i:
+        call rotateMatrix
+        call shiftNumbers
+        call addPairs
+        call shiftNumbers
+        call insertTile
+        call rotateMatrix
+        call rotateMatrix
 
+        call rotateMatrix
+        call showMatrix
+        jmp fi_onePlay
+    funcio_j:
+        call rotateMatrix
+        call rotateMatrix
 
+        call shiftNumbers
+        call addPairs
+        call shiftNumbers
+        call insertTile
+        call rotateMatrix
+        call rotateMatrix
 
+        call showMatrix
 
+        jmp fi_onePlay
+    funcio_k:
+        call rotateMatrix
+        call rotateMatrix
+        call rotateMatrix
+        call shiftNumbers
+        call addPairs
+        call shiftNumbers
+        call insertTile
+        call rotateMatrix
+        call showMatrix
+        jmp fi_onePlay
+    funcio_l:
+        call shiftNumbers
+        call addPairs
+        call shiftNumbers
+        call insertTile
+        call showMatrix
+        jmp fi_onePlay
+    fi_onePlay:
  	;Fi codi d'alumne de la rutina
 	mov esp, ebp
 	pop ebp
@@ -917,16 +1030,22 @@ onePlay endp
 ;              '5': Tauler bloquejat, has perdut
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 playGame proc
+
 	push ebp
 	mov  ebp, esp
 	;Inici codi d'alumne de la rutina
 
+    mov [state], '1'
+bucle_playGame:
+    cmp [state], '0'
+    je fi_playGame
+    call onePlay
+    call printMessage_C
+    jmp bucle_playGame
 
+fi_playGame:
 
-
-
-
-
+    call printMessage_C
  	;Fi codi d'alumne de la rutina
 	mov esp, ebp
 	pop ebp
