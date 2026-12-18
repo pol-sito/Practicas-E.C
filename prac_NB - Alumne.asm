@@ -11,7 +11,7 @@ printMessage_C PROTO C
 
 
 ;Subrutines cridades des de C
-public C showCursor, showNumber, showMatrix, copyMatrix, shiftNumbers, addPairs
+public C showCursor, showNumber, showMatrix, copyMatrix, shiftNumbers, addPairs, rotateMatrix, insertTile, gameWin, gameBlocked, onePlay, gameScore, playGame
 
                          
 ;Variables utilitzades - declarades en C
@@ -308,16 +308,14 @@ showNumber proc
     mov  ebp, esp
 ;Inici codi d'alumne de la rutina
 
-push ebx
-push esi
-push edi
-
-call showCursor;posicionem el cursor on toca mostrar el numero
-
+    push ebx
+    push esi
+    push edi
+;max number = 99999
 mov esi, [number]
-cmp esi, 9999 ;si el nombre es superior al maxim (9999)
+cmp esi, 99999
 jbe numeroValido
-mov esi, 9999 ; ajustem valor a 9999
+mov esi, 99999 ; ajustem valor a 99999
 mov [number], esi
 
 numeroValido:
@@ -327,7 +325,7 @@ jne empezarConversion; si es major que 0, comencem la conversió
 
 mov al, ' '
 mov [carac], al
-mov ecx, 4;contador de 4 espais
+mov ecx, 5;contador de 5 espais
 
 imprimirEspacios:
 call printch
@@ -337,8 +335,8 @@ jmp fiShowNumber;un cop hem acabat de mostrar el numero, sortim
 
 empezarConversion:
 ;Empezamos por los miles
-mov ebx, 1000; divisor inicial = 1000
-mov edi, 0; comprovar si es 0 o espai
+mov ebx, 10000; divisor inicial = 1000
+mov edi, 0; comptador de dígits impresos
 
 bucleDigitos:
 ; Dividir el numero por el divisor (1000, 100, 10, 1)
@@ -361,7 +359,7 @@ mov esi, edx
 
 imprimirDigito:
     ; Convertir el digito a ASCII
-    mov edi, 1 ;a partir de ahora cada 0 no será un espacio
+    mov edi, 1
     add al, 48 ;pasar a ASCII sumando 48 = "0"
     mov [carac], al
 
@@ -369,7 +367,7 @@ imprimirCaracter:
     ; Imprimir el caracter
     call printch
 
-    ; dividir el divisor entre 10 para pasar al siguiente digito.
+    ; Divides el divisor entre 10 para pasar al siguiente dígito.
     mov eax, ebx;carreguem el divisor a eax
     mov edx, 0
     mov ecx, 10
@@ -447,8 +445,9 @@ bucle_columnes:
     mov [number], eax
 
     ; Mostrem el numero a la seva casella
+    call showCursor
     call showNumber
-
+    
     ; Passem a la seguent columna
     mov eax, [col]
     inc eax
@@ -506,6 +505,7 @@ add esi, 2; apuntema  a la seguent
 cmp esi, 32; comparem si hem acabat de copiar o no la matriu, 32 ja que te 16 caselles de 2 bytes
 jl bucle
 ;Fi codi d'alumne de la rutina
+pop esi
 mov esp, ebp
 pop ebp
 ret
@@ -586,7 +586,7 @@ moverNumero:
     mov [m + esi], dx
 
     ; Indicamos que se ha producido un movimiento
-    mov [state], 2
+    mov [state], '2'
 
 
 siguienteDestino:
@@ -698,6 +698,10 @@ add ax, ax               ; por descarte son iguales, entonces * 2
 
 mov m[esi], ax  ; guardamos la suma en la casilla de la derecha
 mov m[edi], 0   ;un 0 en la casilla izquierda
+
+mov ebx, 0  ;inicilizamos ebx a 0
+mov bx, ax  ; guardamos la suma en 16 bits ya que la matriz es de 16
+add [score], ebx    ;sumamos al marcador en 32 bits  
 
 mov [state], '2'   ; avisamos al juego de que el tablero ha cambiado
 
@@ -892,8 +896,156 @@ fi_insertTile:
 insertTile endp
 
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Rutina: gameWin
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; En aquesta subrutina es comprova si s'ha aconseguit un 2048
+; en fer un moviment.
+; Si s'ha assolit un valor 2048, la variable (state) es posa a '3'. 
+;
+; Variables globals utilitzades:   
+; m:			Matriu de 4x4 shorts que conté l'estat del tauler de joc
+; state:		Indica l'estat del joc (1-5). ('3': partida guanyada)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;; 
+gameWin proc
+	push ebp
+	mov  ebp, esp
+	;Inici codi d'alumne de la rutina
+    Push_all
+    
+    mov esi, 0 ;iniciem l'index a [0][0]
+
+bucle_win:
+    cmp esi, 32 ;hem revisat les 16 caselles (16*2bytes)?
+    jge fi_gameWin
+
+    mov ax, m[esi] ;llegim el valor de la casella
+    cmp ax, 2048 ;comparem si hem arribat a 2048
+    je ha_guanyat
+
+    add esi, 2 ;passem a la seguent casella
+    jmp bucle_win
+
+ha_guanyat:
+    mov [state], '3' ;indiquem que s'ha guanyat la partida
+
+fi_gameWin:
+    Pop_all
+
+ 	;Fi codi d'alumne de la rutina
+	mov esp, ebp
+	pop ebp
+	ret
+
+gameWin endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Rutina: gameBlocked
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; En aquesta subrutina es comprova si el tauler està bloquejat i
+; i per tant no es poden fer moviments.
+; Per determinar que el tauler està blocat, cal mirar totes les possibles
+; parelles laterals i verticals, si el tauler és ple i no hi ha cap 
+; parella possible, el joc està bloquejat i la partida perduda.
+;
+; Posarem la variable state a ‘5’ – taulell bloquejat, has perdut
+;
+; Variables globals utilitzades:   
+; m:			Matriu de 4x4 shorts que conté l'estat del tauler de joc
+; state:		Indica l'estat del joc (1-5). ('5': partida bloquejada)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;  
+
+gameBlocked proc
+
+	push ebp
+	mov  ebp, esp
+	;Inici codi d'alumne de la rutina
+
+    push esi
+    push ebx
+
+    ; Comprovem si hi ha alguna casella buida
+    mov esi, 0
+
+buscarZeros:
+    mov ax, [m + esi]
+    cmp ax, 0
+    je fiGameBlocked
+
+    ; Passem a la seguent casella
+    add esi, 2
+    cmp esi, 32
+    jne buscarZeros
+
+    ; Comprovem les parelles horitzontals
+    mov esi, 0
+    mov ecx, 4
+
+bucleFilesBlocked:
+    ; A cada fila tenim 3 possibles parelles
+    mov ebx, 3
+
+parellesHoritzontals:
+    ; Agafem dos numeros consecutius de la fila
+    mov ax, [m + esi]
+
+    mov dx, [m + esi + 2]
+
+    ; Si son iguals encara podem fer moviments
+    cmp ax, dx
+    je fiGameBlocked
+
+    ; Passem a la seguent parella
+    add esi, 2
+
+    dec ebx
+    cmp ebx, 0
+
+    jne parellesHoritzontals
+
+    ; Passem a la primera casella de la seguent fila
+    add esi, 2
+
+    dec ecx
+    cmp ecx, 0
+    jne bucleFilesBlocked
 
 
+    ; Comprovem les parelles verticals
+    mov esi, 0
+
+parellesVerticals:
+
+    ; Agafem un numero i el que te just a sota
+    mov ax, [m + esi]
+    mov dx, [m + esi + 8]
+
+
+    ; Si son iguals encara podem fer moviments
+    cmp ax, dx
+    je fiGameBlocked
+
+    ; Passem a la seguent casella
+    add esi, 2
+    cmp esi, 24
+    jne parellesVerticals
+
+
+    ; Si no hi ha zeros ni parelles, hem perdut
+    mov [state], '5'
+
+
+fiGameBlocked:
+
+    ; Recuperem els registres
+    pop ebx
+    pop esi
+ 	;Fi codi d'alumne de la rutina
+	mov esp, ebp
+	pop ebp
+	ret
+
+gameBlocked endp
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1000,6 +1152,43 @@ onePlay proc
 onePlay endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Rutina: gameScore
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; En aquesta rutina mostrarem per pantalla el tanteix actual
+; amb un màxim de 99999 punts.
+; Això implica modificar la rutina addPairs per actualitzar score.
+; També caldrà modificar showNumbers per tal que pugui mostrar
+; nombre de fins a 5 digits.
+; Les coordenades de pantalla de la línea de score on s'ha de imprimer
+; el valor de la puntuació ron rowScreen=18 i colScreen=20
+;
+; Variables  utilitzades:
+; score: puntúació total del joc
+; number: Nombre que estem tractant per imprimir a pantalla
+; rowScreen: Fila on volem posicionar el cursor a la pantalla
+; colScreen: Columna on volem posicionar el cursor a la pantalla
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+gameScore proc
+push ebp
+mov  ebp, esp
+;Inici codi d'alumne de la rutina
+    mov eax, 18
+    mov [rowScreen], eax
+    mov eax, 20
+    mov [colScreen], 20
+    call gotoxy;posicionem el cursor a score
+   
+    mov eax, [score]
+    mov [number], eax
+    call showNumber
+   
+;Fi codi d'alumne de la rutina
+mov esp, ebp
+pop ebp
+ret
+gameScore endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Rutina: PlayGame
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; Joc del 2048
@@ -1035,16 +1224,23 @@ playGame proc
 	mov  ebp, esp
 	;Inici codi d'alumne de la rutina
 
-    mov [state], '1'
+    mov [state], '1' ;jugant
 bucle_playGame:
-    cmp [state], '0'
+    cmp [state], '0' ;si el jugador vol sortir
     je fi_playGame
-    call onePlay
+
+    call onePlay ;llegeix tecla i actua
+    call gameScore ;actualitza score
+    call gameWin
+    cmp [state], '3' ;si has guanyat (2048) sortim
+    je fi_playGame
+    call gameBlocked
+    cmp [state], '5' ;si el tauler esta bloquejat sortim
+    je fi_playGame
     call printMessage_C
-    jmp bucle_playGame
+    jmp bucle_playGame ;continua el joc
 
-fi_playGame:
-
+fi_playGame: ;en acabar el joc
     call printMessage_C
  	;Fi codi d'alumne de la rutina
 	mov esp, ebp
